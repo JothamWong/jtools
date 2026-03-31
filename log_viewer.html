@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Log Viewer (Static)</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f0f2f5;
+      min-height: 100vh;
+      color: #1c1e21;
+    }
+    .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+    header { text-align: center; padding: 40px 0; background: white; margin-bottom: 20px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+    h1 { font-size: 2rem; color: #1a73e8; margin-bottom: 10px; }
+
+    /* Navigation Tabs */
+    .nav-tabs { display: flex; gap: 5px; margin-bottom: 20px; border-bottom: 1px solid #ddd; background: #fff; border-radius: 8px 8px 0 0; padding: 0 10px; align-items: center; }
+    .nav-link {
+      padding: 15px 20px; cursor: pointer; color: #65676b; font-weight: 600;
+      border-bottom: 3px solid transparent; transition: 0.2s;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .nav-link:hover { background: #f0f2f5; }
+    .nav-link.active { color: #1a73e8; border-bottom-color: #1a73e8; }
+
+    /* Card Styling */
+    .card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+    textarea {
+      width: 100%; height: 450px; padding: 15px; border: 2px solid #ddd; border-radius: 8px;
+      font-family: 'Monaco', 'Menlo', monospace; font-size: 14px; margin-bottom: 15px;
+      background: #fdfdfd;
+    }
+    .btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      background: #1a73e8; color: white; border: none; padding: 14px 24px;
+      border-radius: 30px; font-weight: 600; cursor: pointer; font-size: 1.05rem;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .btn:hover { background: #1557b0; transform: translateY(-1px); }
+
+    .btn-secondary {
+      background: #34a853;
+    }
+    .btn-secondary:hover { background: #2d8e47; }
+
+    .btn-ghost {
+      background: #e4e6eb;
+      color: #1c1e21;
+    }
+    .btn-ghost:hover { background: #d8dadf; }
+
+    .btn-small {
+      background: #34a853; color: white; border: none; padding: 8px 16px;
+      border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.9rem;
+      margin-left: auto;
+    }
+    .btn-small:hover { background: #2d8e47; }
+
+    /* Content Panes */
+    .pane { display: none; animation: fadeIn 0.3s ease; }
+    .pane.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    /* Chain Visualization */
+    .node-wrapper { display: flex; flex-direction: column; align-items: center; width: 100%; }
+    .node { width: 100%; margin: 10px 0; border-radius: 8px; border-left: 6px solid; overflow: hidden; background: white; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+
+    .node-header {
+      padding: 10px 15px; color: white; display: flex; justify-content: space-between;
+      font-weight: bold; cursor: pointer; user-select: none;
+    }
+    .node-header:hover { opacity: 0.95; }
+    .node-content {
+      padding: 15px; overflow-x: auto; font-family: 'Monaco', monospace;
+      font-size: 13px; white-space: pre-wrap; line-height: 1.5;
+      border-top: 1px solid #eee;
+    }
+
+    /* Collapsible Logic */
+    .node-content.collapsed { display: none; }
+    .toggle-icon {
+      display: inline-block; width: 20px; text-align: center;
+      margin-right: 5px; transition: transform 0.2s;
+    }
+    .node-header.collapsed .toggle-icon { transform: rotate(-90deg); }
+
+    .connector { width: 2px; height: 20px; background: #ccd0d5; position: relative; }
+    .connector::after { content: ''; position: absolute; bottom: -5px; left: -4px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid #ccd0d5; }
+
+    /* Tool Analysis Styles */
+    .analysis-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .analysis-section { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    .analysis-title { font-size: 1.1rem; margin-bottom: 20px; border-bottom: 2px solid #f0f2f5; padding-bottom: 10px; color: #1c1e21; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .badge { background: #e4e6eb; padding: 2px 10px; border-radius: 10px; font-size: 0.8rem; }
+
+    .freq-card { background: #f8f9fa; border-radius: 8px; padding: 12px; margin-bottom: 10px; border-left: 4px solid #34a853; }
+    .freq-count { float: right; background: #34a853; color: white; padding: 2px 8px; border-radius: 12px; font-size: 0.8rem; font-weight: bold; }
+
+    .seq-item { padding: 10px; border-bottom: 1px solid #f0f2f5; display: flex; gap: 12px; align-items: flex-start; }
+    .seq-item:last-child { border-bottom: none; }
+    .seq-num { background: #e8f0fe; color: #1a73e8; min-width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 0.75rem; font-weight: bold; margin-top: 2px; }
+    .tool-name { font-weight: 600; color: #1c1e21; font-size: 0.95rem; }
+    .tool-args { font-size: 0.8rem; color: #65676b; margin-top: 4px; font-family: 'Monaco', monospace; background: #fff; padding: 4px 8px; border-radius: 4px; border: 1px solid #eee; overflow-wrap: anywhere; }
+
+    /* Submissions Styles */
+    .submissions-summary { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+    .summary-chip { padding: 6px 16px; border-radius: 20px; font-weight: 600; font-size: 0.9rem; }
+    .summary-chip.total  { background: #e4e6eb; color: #1c1e21; }
+    .summary-chip.correct { background: #e6f4ea; color: #1e8e3e; }
+    .summary-chip.incorrect { background: #fce8e6; color: #d93025; }
+
+    .submission-card {
+      background: white; border-radius: 12px; margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      border-left: 6px solid #ccd0d5;
+      overflow: hidden;
+    }
+    .submission-card.correct  { border-left-color: #34a853; }
+    .submission-card.incorrect { border-left-color: #d93025; }
+
+    .submission-card-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 20px; cursor: pointer; user-select: none;
+      background: #f8f9fa;
+    }
+    .submission-card-header:hover { background: #f0f2f5; }
+
+    .submission-index {
+      font-weight: 700; font-size: 1rem; color: #1c1e21;
+      display: flex; align-items: center; gap: 10px;
+    }
+
+    .status-tag {
+      display: inline-block; padding: 4px 12px; border-radius: 20px; font-weight: bold;
+      font-size: 0.85rem;
+    }
+    .status-tag.correct   { background: #e6f4ea; color: #1e8e3e; }
+    .status-tag.incorrect { background: #fce8e6; color: #d93025; }
+    .status-tag.unknown   { background: #f0f2f5; color: #65676b; }
+
+    .submission-card-body { padding: 20px; border-top: 1px solid #eee; }
+    .submission-card-body.collapsed { display: none; }
+
+    .sub-section-label {
+      font-size: 0.8rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; color: #65676b; margin-bottom: 8px; margin-top: 16px;
+    }
+    .sub-section-label:first-child { margin-top: 0; }
+
+    .mono-box {
+      font-family: 'Monaco', 'Menlo', monospace; font-size: 13px; white-space: pre-wrap;
+      line-height: 1.6; color: #333; background: #fafafa; padding: 16px; border-radius: 8px;
+      border: 1px solid #eee;
+      overflow-wrap: anywhere;
+    }
+
+    .hide { display: none !important; }
+
+    @media (max-width: 850px) {
+      .analysis-grid { grid-template-columns: 1fr; }
+      .btn-small { margin-left: 0; }
+      .nav-tabs { overflow-x: auto; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+
+    <header id="homeHeader">
+      <h1>Log Analyzer (Static)</h1>
+      <p>Paste your logs below to generate a combined trajectory, tool analysis, and submissions report.</p>
+    </header>
+
+    <!-- HOME / INPUT -->
+    <div id="homeCard" class="card">
+      <textarea id="logInput" placeholder="Paste your log file content here..."></textarea>
+      <div class="btn-row">
+        <button class="btn" id="analyzeBtn">Analyze Log</button>
+        <button class="btn btn-ghost" id="loadExampleBtn" title="Loads a small dummy example">Load Example</button>
+        <button class="btn btn-secondary" id="exportBtn" disabled>Export HTML</button>
+      </div>
+    </div>
+
+    <!-- RESULTS -->
+    <div id="results" class="hide">
+      <div class="nav-tabs" id="navTabs">
+        <div class="nav-link active" data-pane="trajectory-pane">Message Trajectory</div>
+        <div class="nav-link" data-pane="tools-pane">Tool Analysis</div>
+        <div class="nav-link" data-pane="submissions-pane">
+          Submissions <span class="badge" id="subBadge" style="margin-left:5px;">0</span>
+        </div>
+        <button class="btn-small" id="backBtn" type="button">Edit Log</button>
+      </div>
+
+      <div id="trajectory-pane" class="pane active">
+        <div class="chain-container" id="trajectoryContainer"></div>
+      </div>
+
+      <div id="tools-pane" class="pane">
+        <div class="analysis-grid">
+          <div class="analysis-section">
+            <h2 class="analysis-title">
+              Frequency <span class="badge" id="freqUniqueBadge">0 Unique</span>
+            </h2>
+            <div id="freqContainer"></div>
+          </div>
+          <div class="analysis-section">
+            <h2 class="analysis-title">
+              Sequence <span class="badge" id="seqTotalBadge">0 Total</span>
+            </h2>
+            <div id="seqContainer"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="submissions-pane" class="pane">
+        <div id="subSummary"></div>
+        <div id="submissionsContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------------------------
+    // Utilities
+    // ---------------------------
+    function escapeHtml(s) {
+      return String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function stripAnsi(text) {
+      return String(text).replace(/\x1b$[\d;]+m/g, "");
+    }
+
+    function isDiagnosisCorrect(diagnosis) {
+      return diagnosis.includes("Parsed judgment: JudgmentResult.TRUE")
+        || diagnosis.includes('"judgment": "True"');
+    }
+
+    function identityKey(toolCall) {
+      // Stable stringify with sorted keys (shallow, matches Python usage here)
+      const keys = Object.keys(toolCall.args || {}).sort();
+      const obj = {};
+      for (const k of keys) obj[k] = toolCall.args[k];
+      return `${toolCall.name}(${JSON.stringify(obj)})`;
+    }
+
+    // ---------------------------
+    // Parsing (ported from Python)
+    // ---------------------------
+    function parseLogMessages(content) {
+      const messages = [];
+      const headerPattern = /^=+\s*(Ai|AI|Tool|System|Human)\s+Message\s*=+\s*$/i;
+
+      const lines = content.split("\n");
+      let currentType = null;
+      let currentContent = [];
+
+      for (const rawLine of lines) {
+        const line = rawLine; // preserve as-is
+        const m = headerPattern.exec(line.trim());
+        if (m) {
+          if (currentType && currentContent.length) {
+            const full = currentContent.join("\n").trim();
+            if (full) messages.push([currentType, full]);
+          }
+          const msgTypeRaw = m[1].toLowerCase();
+          currentType = (msgTypeRaw === "ai") ? "ai" : msgTypeRaw;
+          currentContent = [];
+        } else if (currentType) {
+          currentContent.push(line.replace(/\n$/, ""));
+        }
+      }
+
+      if (currentType && currentContent.length) {
+        const full = currentContent.join("\n").trim();
+        if (full) messages.push([currentType, full]);
+      }
+      return messages;
+    }
+
+    function parseToolCalls(content) {
+      const toolCalls = [];
+      const sections = content.split("Tool Calls:");
+      for (let s = 1; s < sections.length; s++) {
+        const section = sections[s];
+        const lines = section.split(/\r?\n/);
+        if (!lines.length) continue;
+
+        let toolName = null;
+        const args = {};
+
+        // Identify Name (match Python behavior: check lines[1] then lines[0])
+        let nameMatch = null;
+        if (lines.length > 1) {
+          nameMatch = /^\s+([a-zA-Z0-9_]+)\s+$call_/.exec(lines[1]);
+        }
+        if (!nameMatch) {
+          nameMatch = /^\s+([a-zA-Z0-9_]+)\s+$call_/.exec(lines[0]);
+        }
+        if (nameMatch) toolName = nameMatch[1];
+
+        // Identify Args
+        try {
+          let argsStartIdx = -1;
+          for (let i = 0; i < lines.length; i++) {
+            if (lines[i].includes("Args:")) { argsStartIdx = i; break; }
+          }
+          if (argsStartIdx !== -1) {
+            for (let i = argsStartIdx + 1; i < lines.length; i++) {
+              const argLine = lines[i];
+
+              // Stop if non-indented non-empty line
+              if (argLine.trim() && !argLine.startsWith("    ")) break;
+
+              const kv = /^\s+([^:]+):\s*(.*)$/.exec(argLine);
+              if (kv) args[kv[1].trim()] = kv[2].trim();
+            }
+          }
+        } catch (e) {
+          // ignore
+        }
+
+        if (toolName) toolCalls.push({ name: toolName, args });
+      }
+      return toolCalls;
+    }
+
+    function parseDiagnoses(content) {
+      // Python regex:
+      // (LLM Response:.*?)(?=\n(?:\x1b$[\d;]+m)?(?:==|INFO|$\d{2}|\d{4}-)|$)
+      const re = /(LLM Response:.*?)(?=\n(?:\x1b$[\d;]+m)?(?:==|INFO|$\d{2}|\d{4}-)|$)/gs;
+      const out = [];
+      for (const m of content.matchAll(re)) out.push(m[1].trim());
+      return out;
+    }
+
+    function parseAgentSubmissions(content) {
+      // Strategy 1
+      let re1 = /submitting to benchmark, answer:\s*(.*?)(?=\n(?:\x1b$[\d;]+m)?(?:INFO|$\d{2}:|\d{4}-|\={5,})|$)/gis;
+      const m1 = Array.from(content.matchAll(re1));
+      if (m1.length) return m1.map(x => stripAnsi(x[1]).trim());
+
+      // Strategy 2
+      let re2 = /Args:\s*\n\s+(?:ans|answer):\s*(.*?)(?=\n\S|\n\n|$)/gs;
+      const m2 = Array.from(content.matchAll(re2));
+      if (m2.length) return m2.map(x => stripAnsi(x[1]).trim());
+
+      // Strategy 3
+      let re3 = /Agent choose to call: (?:f_)?submit_tool$ans\s*=\s*(.*?)$\s*(?:\x1b$0m)?/gs;
+      const m3 = Array.from(content.matchAll(re3));
+      if (m3.length) return m3.map(x => stripAnsi(x[1]).trim());
+
+      return [];
+    }
+
+    function parseProblemId(content) {
+      const m = /\{"problem_id":"(.*?)"\}/.exec(content);
+      return m ? m[1] : "unknown_problem";
+    }
+
+    // ---------------------------
+    // Rendering
+    // ---------------------------
+    const COLORS = {
+      ai:     { border:"#1a73e8", header:"#1a73e8", label:"AI Message" },
+      tool:   { border:"#a142f4", header:"#a142f4", label:"Tool Message" },
+      system: { border:"#34a853", header:"#34a853", label:"System Message" },
+      human:  { border:"#f9ab00", header:"#f9ab00", label:"Human Message" },
+    };
+
+    function toggleNode(headerEl) {
+      headerEl.classList.toggle("collapsed");
+      const contentEl = headerEl.nextElementSibling;
+      if (contentEl) contentEl.classList.toggle("collapsed");
+    }
+
+    function toggleSubmission(headerEl) {
+      const body = headerEl.nextElementSibling;
+      body.classList.toggle("collapsed");
+      const icon = headerEl.querySelector(".toggle-icon");
+      if (icon) icon.style.transform = body.classList.contains("collapsed") ? "rotate(-90deg)" : "";
+    }
+
+    function setActivePane(paneId) {
+      document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
+      document.querySelectorAll(".nav-link").forEach(l => l.classList.remove("active"));
+      document.getElementById(paneId).classList.add("active");
+      document.querySelector(`.nav-link[data-pane="${paneId}"]`).classList.add("active");
+    }
+
+    function renderTrajectory(messages) {
+      const el = document.getElementById("trajectoryContainer");
+      if (!messages.length) {
+        el.innerHTML = `<div class="card" style="text-align:center;">No messages found in the log.</div>`;
+        return;
+      }
+
+      let html = "";
+      for (let i = 0; i < messages.length; i++) {
+        const [mtype, content] = messages[i];
+        const c = COLORS[mtype] || COLORS.system;
+
+        html += `
+          <div class="node-wrapper">
+            <div class="node" style="border-color:${c.border};">
+              <div class="node-header" style="background:${c.header};" data-node="1">
+                <span><span class="toggle-icon">▼</span>${escapeHtml(c.label)}</span>
+                <span>#${i+1}</span>
+              </div>
+              <div class="node-content">${escapeHtml(content)}</div>
+            </div>
+            ${i < messages.length - 1 ? `<div class="connector"></div>` : ``}
+          </div>
+        `;
+      }
+      el.innerHTML = html;
+
+      // attach click handlers
+      el.querySelectorAll(".node-header").forEach(h => {
+        h.addEventListener("click", () => toggleNode(h));
+      });
+    }
+
+    function renderTools(toolCalls) {
+      // Frequency
+      const freqMap = new Map(); // key -> count
+      const sampleMap = new Map(); // key -> toolCall
+      for (const tc of toolCalls) {
+        const key = identityKey(tc);
+        freqMap.set(key, (freqMap.get(key) || 0) + 1);
+        if (!sampleMap.has(key)) sampleMap.set(key, tc);
+      }
+
+      const freqArr = Array.from(freqMap.entries())
+        .sort((a,b) => b[1] - a[1]);
+
+      document.getElementById("freqUniqueBadge").textContent = `${freqArr.length} Unique`;
+
+      const freqContainer = document.getElementById("freqContainer");
+      if (!freqArr.length) {
+        freqContainer.textContent = "No tool calls detected.";
+      } else {
+        freqContainer.innerHTML = freqArr.map(([key, count]) => {
+          const sample = sampleMap.get(key);
+          const args = sample.args || {};
+          const argsStr = Object.keys(args).length
+            ? Object.entries(args).map(([k,v]) => `<b>${escapeHtml(k)}</b>: ${escapeHtml(v)}`).join(", ")
+            : "No arguments";
+          return `
+            <div class="freq-card">
+              <span class="freq-count">${count}</span>
+              <div class="tool-name">${escapeHtml(sample.name)}</div>
+              <div class="tool-args">${argsStr}</div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // Sequence
+      document.getElementById("seqTotalBadge").textContent = `${toolCalls.length} Total`;
+      const seqContainer = document.getElementById("seqContainer");
+      if (!toolCalls.length) {
+        seqContainer.textContent = "No tool calls detected.";
+      } else {
+        seqContainer.innerHTML = toolCalls.map((tc, idx) => {
+          const argsStr = Object.keys(tc.args || {}).length
+            ? Object.entries(tc.args).map(([k,v]) => `${escapeHtml(k)}=${escapeHtml(v)}`).join(", ")
+            : "No arguments";
+          return `
+            <div class="seq-item">
+              <div class="seq-num">${idx+1}</div>
+              <div style="flex:1;">
+                <div class="tool-name">${escapeHtml(tc.name)}</div>
+                <div class="tool-args">${argsStr}</div>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+
+    function renderSubmissions(submissions, diagnoses) {
+      const total = Math.max(submissions.length, diagnoses.length);
+      document.getElementById("subBadge").textContent = String(total);
+
+      const summaryEl = document.getElementById("subSummary");
+      const container = document.getElementById("submissionsContainer");
+
+      if (total === 0) {
+        summaryEl.innerHTML = "";
+        container.innerHTML = `<div class="card" style="text-align:center;color:#65676b;">No submissions found in the log.</div>`;
+        return;
+      }
+
+      let correct = 0, incorrect = 0, unknown = 0;
+
+      let cardsHtml = "";
+      for (let i = 0; i < total; i++) {
+        const sub = i < submissions.length ? submissions[i] : null;
+        const diag = i < diagnoses.length ? diagnoses[i] : null;
+
+        let cardClass = "";
+        let statusClass = "unknown";
+        let statusLabel = "⏳ Ungraded";
+
+        if (diag != null) {
+          if (isDiagnosisCorrect(diag)) {
+            correct++;
+            cardClass = "correct";
+            statusClass = "correct";
+            statusLabel = "✅ Correct";
+          } else {
+            incorrect++;
+            cardClass = "incorrect";
+            statusClass = "incorrect";
+            statusLabel = "❌ Incorrect";
+          }
+        } else {
+          unknown++;
+        }
+
+        const subBlock = sub
+          ? `
+              <div class="sub-section-label">Submitted Answer</div>
+              <div class="mono-box">${escapeHtml(sub)}</div>
+            `
+          : `
+              <div class="sub-section-label">Submitted Answer</div>
+              <div class="mono-box" style="color:#aaa;">(no submission text found)</div>
+            `;
+
+        const diagBlock = diag
+          ? `
+              <div class="sub-section-label" style="margin-top:16px;">Evaluation (Judge)</div>
+              <div class="mono-box">${escapeHtml(diag)}</div>
+            `
+          : `
+              <div class="sub-section-label" style="margin-top:16px;">Evaluation (Judge)</div>
+              <div class="mono-box" style="color:#aaa;">(no evaluation found)</div>
+            `;
+
+        cardsHtml += `
+          <div class="submission-card ${cardClass}">
+            <div class="submission-card-header">
+              <div class="submission-index">
+                <span class="toggle-icon" style="font-size:0.8rem;">▼</span>
+                Submission #${i+1}
+              </div>
+              <span class="status-tag ${statusClass}">${escapeHtml(statusLabel)}</span>
+            </div>
+            <div class="submission-card-body">
+              ${subBlock}
+              ${diagBlock}
+            </div>
+          </div>
+        `;
+      }
+
+      summaryEl.innerHTML = `
+        <div class="submissions-summary">
+          <span class="summary-chip total">🗂 ${total} Total</span>
+          ${correct ? `<span class="summary-chip correct">✅ ${correct} Correct</span>` : ``}
+          ${incorrect ? `<span class="summary-chip incorrect">❌ ${incorrect} Incorrect</span>` : ``}
+          ${unknown ? `<span class="summary-chip" style="background:#fff8e1;color:#b06000;">⏳ ${unknown} Ungraded</span>` : ``}
+        </div>
+      `;
+
+      container.innerHTML = cardsHtml;
+
+      // attach collapse handlers
+      container.querySelectorAll(".submission-card-header").forEach(h => {
+        h.addEventListener("click", () => toggleSubmission(h));
+      });
+    }
+
+    function analyze() {
+      const log = document.getElementById("logInput").value || "";
+
+      const messages = parseLogMessages(log);
+      const toolCalls = parseToolCalls(log);
+      const diagnoses = parseDiagnoses(log);
+      const submissions = parseAgentSubmissions(log);
+      const problemId = parseProblemId(log);
+
+      document.title = `Analysis: ${problemId}`;
+
+      renderTrajectory(messages);
+      renderTools(toolCalls);
+      renderSubmissions(submissions, diagnoses);
+
+      // show results
+      document.getElementById("results").classList.remove("hide");
+      document.getElementById("exportBtn").disabled = false;
+
+      // default pane
+      setActivePane("trajectory-pane");
+    }
+
+    function exportHTML() {
+      // Export the *current* page state as a self-contained HTML snapshot.
+      const problemId = parseProblemId(document.getElementById("logInput").value || "");
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const timestamp = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const filename = `${timestamp}_${problemId}.html`;
+
+      // clone the current DOM
+      const clone = document.documentElement.cloneNode(true);
+
+      // (Optional) remove "Edit Log" button in export
+      const backBtn = clone.querySelector("#backBtn");
+      if (backBtn) backBtn.remove();
+
+      // Ensure results are visible in export
+      const results = clone.querySelector("#results");
+      if (results) results.classList.remove("hide");
+
+      const htmlContent = "<!DOCTYPE html>\n" + clone.outerHTML;
+      const blob = new Blob([htmlContent], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // ---------------------------
+    // Wire up UI
+    // ---------------------------
+    document.getElementById("analyzeBtn").addEventListener("click", analyze);
+    document.getElementById("exportBtn").addEventListener("click", exportHTML);
+
+    document.getElementById("backBtn").addEventListener("click", () => {
+      document.getElementById("results").classList.add("hide");
+      document.getElementById("exportBtn").disabled = true;
+      document.title = "Log Viewer (Static)";
+      // scroll to top for editing convenience
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    document.getElementById("navTabs").addEventListener("click", (e) => {
+      const t = e.target.closest(".nav-link");
+      if (!t) return;
+      const pane = t.getAttribute("data-pane");
+      if (pane) setActivePane(pane);
+    });
+
+    document.getElementById("loadExampleBtn").addEventListener("click", () => {
+      const example = [
+        "===== System Message =====",
+        "Driver started",
+        "",
+        "===== Human Message =====",
+        "Please analyze my run.",
+        "",
+        "===== AI Message =====",
+        "I will call a tool.",
+        "",
+        "Tool Calls:",
+        "  submit_tool (call_abc123)",
+        "  Args:",
+        "    answer: The capital is Paris",
+        "",
+        "LLM Response:",
+        "Parsed judgment: JudgmentResult.TRUE",
+        "",
+        "{\"problem_id\":\"demo_problem\"}"
+      ].join("\n");
+      document.getElementById("logInput").value = example;
+    });
+  </script>
+</body>
+</html>
