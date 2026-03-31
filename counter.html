@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Counter</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    button { font-size: 1.1rem; padding: .75rem 1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <button id="btn">0</button>
+
+  <script>
+    // This is a sample html to see whether the relative url will indeed display
+    // the correct tool.
+    const btn = document.getElementById("btn");
+    let count = 0;
+
+    btn.addEventListener("click", () => {
+      count += 1;
+      btn.textContent = String(count);
+    });
+  </script>
+</body>
+</html>
