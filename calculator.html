@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Byte Calculator</title>
+    <style>
+      body {
+        font-family: system-ui, Arial, sans-serif;
+        margin: 24px;
+        color: #111;
+        background: #fff;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+      input,
+      select,
+      button {
+        padding: 8px 10px;
+        font-size: 14px;
+      }
+      input {
+        width: 160px;
+      }
+      table {
+        border-collapse: collapse;
+        margin-top: 12px;
+      }
+      td,
+      th {
+        border: 1px solid #ddd;
+        padding: 8px 10px;
+        text-align: left;
+      }
+      th {
+        background: #f7f7f7;
+        font-weight: 600;
+      }
+      .muted {
+        color: #555;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>Byte Calculator</h2>
+    <div class="row" style="margin-top: 12px">
+      <label>
+        Value
+        <input id="value" type="any" placeholder="e.g. 1.5" />
+      </label>
+      <button id="computeBtn" type="button">Compute</button>
+      <label>
+        Base
+        <select id="base">
+          <option value="1000" selected>Decimal (1000)</option>
+          <option value="1024">Binary (1024)</option>
+        </select>
+      </label>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Unit</th>
+          <th>Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td id="labelB">Bytes (B)</td>
+          <td id="outB">—</td>
+          <td><button class="copyBtn" data-target="outB" type="button">Copy</button></td>
+        </tr>
+        <tr>
+          <td id="labelKB">KB</td>
+          <td id="outKB">—</td>
+          <td><button class="copyBtn" data-target="outKB" type="button">Copy</button></td>
+        </tr>
+        <tr>
+          <td id="labelMB">MB</td>
+          <td id="outMB">—</td>
+          <td><button class="copyBtn" data-target="outMB" type="button">Copy</button></td>
+        </tr>
+        <tr>
+          <td id="labelGB">GB</td>
+          <td id="outGB">—</td>
+          <td><button class="copyBtn" data-target="outGB" type="button">Copy</button></td>
+        </tr>
+        <tr>
+          <td id="labelTB">TB</td>
+          <td id="outTB">—</td>
+          <td><button class="copyBtn" data-target="outTB" type="button">Copy</button></td>
+        </tr>
+        <tr>
+          <td id="labelb">Bits (b)</td>
+          <td id="outBits">—</td>
+          <td><button class="copyBtn" data-target="outBits" type="button">Copy</button></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="muted" id="msg" style="margin-top: 10px"></div>
+
+    <script>
+      const UNITS = new Map([
+        ["B", 1n],
+        ["KB", 1000n],
+        ["MB", 1000n ** 2n],
+        ["GB", 1000n ** 3n],
+        ["TB", 1000n ** 4n],
+        ["KiB", 1024n],
+        ["MiB", 1024n ** 2n],
+        ["GiB", 1024n ** 3n],
+        ["TiB", 1024n ** 4n],
+      ]);
+
+      const TokenType = Object.freeze({
+        LBRACKET: "LBRACKET",
+        RBRACKET: "RBRACKET",
+        OPERATOR: "OPERATOR",
+        NUMBER: "NUMBER",
+      });
+
+      function convertToQty(numStr, unitStr) {
+        const multiplier = UNITS.get(unitStr);
+        if (multiplier === undefined) {
+          throw new Error(`Unknown unit: ${unitStr}`);
+        }
+        return BigInt(numStr) * multiplier;
+      }
+
+      function tokenize(input) {
+        const s = input;
+        const tokens = [];
+        
+        const isAlpha = (c) => (c >= "A" && c <= "Z") || (c >= "a" && c <= "z");
+        const isWhitespace = (c) => c === " " || c === "\t" || c === "\n" || c === "\r";
+        const isDigit = (c) => c >= "0" && c <= "9";
+        const isOperator = (c) => "+-*/".includes(c);
+        
+        let i = 0;
+        while (i < s.length) {
+          const c = s[i];
+          
+          if (isWhitespace(c)) {
+            i++;
+            continue;
+          }
+
+          if (c == "(") {
+            tokens.push({type: TokenType.LBRACKET});
+            i++;
+            continue;
+          }
+          
+          if (c == ")") {
+            tokens.push({type: TokenType.RBRACKET});
+            i++;
+            continue;
+          }
+
+          if (isOperator(c)) {
+            tokens.push({type: TokenType.OPERATOR, value: c});
+            i++;
+            continue;
+          }
+
+          if (isDigit(c)) {
+            const start = i;
+            while (i < s.length && isDigit(s[i])) i++;
+            const numStr = s.slice(start, i);
+            while (i < s.length && isWhitespace(s[i])) i++;
+            const unitStart = i;
+            while (i < s.length && isAlpha(s[i])) i++;
+            const unitStr = s.slice(unitStart, i);
+
+            tokens.push({
+              type: TokenType.NUMBER,
+              value: (unitStr.length > 0) ? convertToQty(numStr, unitStr) : BigInt(numStr),
+            })
+            
+            continue;
+          }
+
+          throw new SyntaxError("incorrect syntax");
+        }
+        return tokens;
+      }
+
+      function parseEval(input) {
+        // https://jorendorff.github.io/calc/docs/calculator-parser.html
+        var tokens = tokenize(input);
+        var position = 0;
+        
+        function peek() {
+          return tokens[position] ?? null;
+        }
+
+        function consume(expectedType = null) {
+          const t = tokens[position];
+          position++;
+          if (expectedType && t.type !== expectedType) {
+            throw new SyntaxError(`Expected ${expectedType} but got ${t.type}`);
+          }
+          return t;
+        }
+
+        function parsePrimaryExpr() {
+          // Number | (Expr)
+          const t = peek();
+          if (!t) throw new SyntaxError("Unexpected end of input");
+          
+          if (t.type == TokenType.NUMBER) {
+            return consume().value;
+          }
+
+          if (t.type == TokenType.LBRACKET) {
+            consume();
+            const v = parseExpr();
+            consume(TokenType.RBRACKET);
+            return v;
+          }
+
+          throw new SyntaxError(`Expected number or ( but got ${t.type}`);
+        }
+
+        function parseMulExpr() {
+          // PrimaryExpr (* PrimaryExpr | / PrimaryExpr)
+          var expr = parsePrimaryExpr();
+          var t = peek();
+          if (t === null) {
+            return expr;
+          }
+          if (t.value === "*" || t.value === "/") {
+            consume();
+            var rhs = parsePrimaryExpr();
+            if (t.value === "*") {
+              return expr * rhs;
+            } else {
+              return expr / rhs;
+            }
+          }
+          return expr;
+        }
+
+        function parseExpr() {
+          // MulDivExpr (+ MulDivExpr | - MulDivExpr)
+          const expr = parseMulExpr();
+          const t = peek();
+          if (t === null) {
+            return expr;
+          }
+          if (t.value === "+" || t.value === "-") {
+            consume();
+            const rhs = parseMulExpr();
+            if (t.value === "+") {
+              return expr + rhs;
+            } else {
+              return expr - rhs;
+            }
+          }
+          return expr;
+        }
+
+        var result = parseExpr();
+        if (position !== tokens.length) {
+          throw new SyntaxError("Unexpected '" + peek() + "'");
+        }
+        return result;
+      }
+      
+      const valueEl = document.getElementById("value");
+      const baseEl = document.getElementById("base");
+      const msgEl = document.getElementById("msg");
+
+      const outB = document.getElementById("outB");
+      const outKB = document.getElementById("outKB");
+      const outMB = document.getElementById("outMB");
+      const outGB = document.getElementById("outGB");
+      const outTB = document.getElementById("outTB");
+      const outBits = document.getElementById("outBits");
+
+      function fmt(n) {
+        if (!Number.isFinite(n)) return "—";
+        return n.toLocaleString(undefined, { maximumFractionDigits: 10 });
+      }
+
+      function setAllDash() {
+        outB.textContent =
+          outKB.textContent =
+          outMB.textContent =
+          outGB.textContent =
+          outTB.textContent =
+          outBits.textContent =
+            "—";
+      }
+
+      function compute() {
+        msgEl.textContent = "";
+        const raw = valueEl.value;
+        if (raw === "") {
+          setAllDash();
+          return;
+        }
+
+        let bytes;
+        try {
+          bytes = Number(parseEval(raw));
+        } catch (e) {
+          msgEl.textContent = e instanceof SyntaxError
+            ? `Syntax error: ${e.message}`
+            : `Error: ${e.message}`;
+          setAllDash();
+          return;
+        }
+
+        if (!Number.isFinite(bytes)) {
+          msgEl.textContent = "Number too large to calculate.";
+          setAllDash();
+          return;
+        }
+        
+        const binary = baseEl.value === "1024";
+
+        const k = binary ? "KiB" : "KB";
+        const m = binary ? "MiB" : "MB";
+        const g = binary ? "GiB" : "GB";
+        const t = binary ? "TiB" : "TB";
+
+        outB.textContent  = fmt(bytes);
+        outKB.textContent   = fmt(bytes / Number(UNITS.get(k)));
+        outMB.textContent   = fmt(bytes / Number(UNITS.get(m)));
+        outGB.textContent   = fmt(bytes / Number(UNITS.get(g)));
+        outTB.textContent   = fmt(bytes / Number(UNITS.get(t)));
+        outBits.textContent = fmt(bytes * 8);
+      }
+
+      const computeBtn = document.getElementById("computeBtn");
+      computeBtn.addEventListener("click", compute);
+      valueEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") compute();
+      });
+
+      baseEl.addEventListener("change", () => {
+        const binary = baseEl.value === "1024";
+        document.getElementById("labelKB").textContent = binary ? "KiB" : "KB";
+        document.getElementById("labelMB").textContent = binary ? "MiB" : "MB";
+        document.getElementById("labelGB").textContent = binary ? "GiB" : "GB";
+        document.getElementById("labelTB").textContent = binary ? "TiB" : "TB";
+        compute();
+      });
+
+      document.querySelectorAll(".copyBtn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const targetId = btn.getAttribute("data-target");
+          const text = document.getElementById(targetId).textContent;
+      
+          if (text === "—") return;
+      
+          try {
+            await navigator.clipboard.writeText(text);
+            const original = btn.textContent;
+            btn.textContent = "Copied!";
+            setTimeout(() => (btn.textContent = original), 1200);
+          } catch {
+            msgEl.textContent = "Clipboard access blocked by browser.";
+          }
+        });
+      });
+    </script>
+  </body>
+</html>
