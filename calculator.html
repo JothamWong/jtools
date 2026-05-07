@@ -10,6 +10,16 @@
         margin: 24px;
         color: #111;
         background: #fff;
+
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+      }
+      .container {
+        width: 100%;
+        max-width: 520px;
+        padding: 24px;
       }
       .row {
         display: flex;
@@ -28,8 +38,10 @@
         width: 160px;
       }
       table {
+        margin-left: auto;
+        margin-right: auto;
         border-collapse: collapse;
-        margin-top: 12px;
+        margin-top: 12px auto;
       }
       td,
       th {
@@ -48,6 +60,7 @@
     </style>
   </head>
   <body>
+    <div class="container">
     <h2>Byte Calculator</h2>
     <div class="row" style="margin-top: 12px">
       <label>
@@ -374,5 +387,6 @@
         });
       });
     </script>
+  </div>
   </body>
 </html>
